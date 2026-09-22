@@ -1837,7 +1837,7 @@ h2 {
 
 .cook__step-text {
   margin: 0;
-  font-size: clamp(2.1rem, 6.2vw, 4rem);
+  font-size: calc(clamp(2.1rem, 6.2vw, 4rem) * var(--cook-step-scale, 1));
   line-height: 1.18;
 }
 
@@ -1864,6 +1864,32 @@ h2 {
   font-weight: 700;
   cursor: pointer;
   transition: background 160ms ease, border-color 160ms ease, color 160ms ease;
+}
+
+.cook__auto-timer {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.55rem 1.05rem;
+  border: 1px solid var(--honey);
+  border-radius: 999px;
+  background: var(--honey);
+  color: var(--ink);
+  font-family: Arial, sans-serif;
+  font-size: 0.86rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background 160ms ease, border-color 160ms ease, color 160ms ease;
+}
+
+.cook__auto-timer:hover {
+  background: transparent;
+  color: var(--honey);
+}
+
+.cook__auto-timer-icon {
+  width: 0.95rem;
+  height: 0.95rem;
 }
 
 .cook__preset {
@@ -2098,7 +2124,7 @@ h2 {
   }
 
   .cook__step-text {
-    font-size: clamp(1.9rem, 8vw, 2.6rem);
+    font-size: calc(clamp(1.9rem, 8vw, 2.6rem) * var(--cook-step-scale, 1));
   }
 
   .cook__nav-button {
@@ -2113,5 +2139,178 @@ h2 {
     bottom: 0;
     width: 100%;
     padding: 1.2rem 1.3rem 2rem;
+  }
+}
+
+/* ---------- Serving size scaling ---------- */
+
+.recipe-detail__section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-bottom: 1.4rem;
+}
+
+.recipe-detail__section-head h2 {
+  margin-bottom: 0;
+}
+
+.servings-stepper {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.8rem;
+}
+
+.servings-stepper__label {
+  color: var(--muted);
+  font-family: Arial, sans-serif;
+  font-size: 0.72rem;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.servings-stepper__label strong {
+  color: var(--char);
+  font-size: 0.86rem;
+}
+
+.servings-stepper__controls {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.55rem;
+  color: var(--muted);
+  font-family: Arial, sans-serif;
+  font-size: 0.74rem;
+}
+
+.servings-stepper__button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.9rem;
+  height: 1.9rem;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--char);
+  font-family: Arial, sans-serif;
+  font-size: 1.05rem;
+  line-height: 1;
+  cursor: pointer;
+  transition: border-color 160ms ease, background 160ms ease, color 160ms ease;
+}
+
+.servings-stepper__button:hover {
+  border-color: var(--ember);
+  color: var(--ember);
+}
+
+.servings-stepper__button:disabled {
+  cursor: not-allowed;
+  opacity: 0.4;
+  transform: none;
+}
+
+.cook__scale {
+  display: flex;
+  justify-content: center;
+  padding: 0.85rem 0 0;
+}
+
+.cook__scale .servings-stepper__label,
+.cook__scale .servings-stepper__controls {
+  color: var(--muted);
+}
+
+.cook__scale .servings-stepper__label strong {
+  color: var(--paper);
+}
+
+.cook__scale .servings-stepper__controls {
+  color: var(--paper);
+}
+
+.cook__scale .servings-stepper__button {
+  border-color: rgba(250, 243, 230, 0.3);
+  background: transparent;
+  color: var(--paper);
+}
+
+.cook__scale .servings-stepper__button:hover {
+  border-color: var(--honey);
+  color: var(--honey);
+}
+
+@media (max-width: 760px) {
+  .recipe-detail__section-head {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 0.7rem;
+  }
+}
+
+/* ---------- Step ingredients ---------- */
+
+.cook__step-ingredients {
+  margin-top: calc(1.8rem * var(--cook-step-scale, 1));
+  padding-top: calc(1.3rem * var(--cook-step-scale, 1));
+  border-top: 1px solid rgba(250, 243, 230, 0.14);
+}
+
+.cook__step-ingredients-title {
+  margin: 0 0 calc(0.7rem * var(--cook-step-scale, 1));
+  color: var(--honey);
+  font-family: Arial, sans-serif;
+  font-size: calc(0.68rem * var(--cook-step-scale, 1));
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+}
+
+.cook__step-ingredients-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+  gap: calc(0.45rem * var(--cook-step-scale, 1)) calc(1.6rem * var(--cook-step-scale, 1));
+}
+
+.cook__step-ingredients-list li {
+  display: flex;
+  align-items: baseline;
+  gap: calc(0.6rem * var(--cook-step-scale, 1));
+}
+
+.cook__step-ingredients-qty {
+  min-width: 3.6rem;
+  color: var(--muted);
+  font-family: Arial, sans-serif;
+  font-size: calc(0.78rem * var(--cook-step-scale, 1));
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.cook__step-ingredients-name {
+  font-size: calc(1.05rem * var(--cook-step-scale, 1));
+  line-height: 1.35;
+}
+
+.cook__step-ingredients-notes {
+  color: var(--muted);
+  font-style: italic;
+  font-size: calc(0.8rem * var(--cook-step-scale, 1));
+}
+
+@media (max-width: 760px) {
+  .cook__step-ingredients {
+    margin-top: calc(1.4rem * var(--cook-step-scale, 1));
+    padding-top: calc(1.1rem * var(--cook-step-scale, 1));
+  }
+
+  .cook__step-ingredients-list {
+    grid-template-columns: 1fr;
+    gap: calc(0.4rem * var(--cook-step-scale, 1));
   }
 }

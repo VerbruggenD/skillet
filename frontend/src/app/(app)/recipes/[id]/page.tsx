@@ -3,17 +3,12 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
-import { fetchRecipe, type Ingredient, type Recipe } from "@/lib/api";
+import { fetchRecipe, type Recipe } from "@/lib/api";
 import { formatMinutes } from "@/lib/format";
+import { scaledIngredients, quantityLabel } from "@/lib/scaling";
+import { ServingsStepper } from "@/components/servings-stepper";
 import { SkilletMark } from "@/components/skillet-mark";
 import { useAuth } from "@/components/auth-provider";
-
-function quantityLabel(ingredient: Ingredient): string {
-  const parts = [ingredient.quantity, ingredient.unit].filter(
-    (value): value is string | number => value != null && value !== "",
-  );
-  return parts.join(" ") || "—";
-}
 
 function MetaItem({ label, value }: { label: string; value: string | null }) {
   if (!value) return null;
@@ -31,6 +26,7 @@ export default function RecipeDetailPage() {
   const [recipe, setRecipe] = useState<Recipe | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [servings, setServings] = useState(1);
 
   useEffect(() => {
     let cancelled = false;
@@ -43,6 +39,7 @@ export default function RecipeDetailPage() {
         const data = await fetchRecipe(Number(params.id));
         if (!cancelled) {
           setRecipe(data);
+          setServings(data.servings ?? 1);
         }
       } catch {
         if (!cancelled) {
@@ -93,6 +90,8 @@ export default function RecipeDetailPage() {
   const canEdit = user !== null && (user.id === recipe.owner_id || user.is_superuser);
   const prepLabel = formatMinutes(recipe.prep_time);
   const cookLabel = formatMinutes(recipe.cook_time);
+  const baseServings = recipe.servings != null && recipe.servings > 0 ? recipe.servings : 1;
+  const scaled = scaledIngredients(recipe.ingredients, servings, baseServings);
 
   return (
     <div className="recipe-detail">
@@ -158,10 +157,19 @@ export default function RecipeDetailPage() {
 
       <div className="recipe-detail__grid">
         <section className="recipe-detail__section" aria-labelledby="ingredients-heading">
-          <h2 id="ingredients-heading">Ingredients</h2>
+          <div className="recipe-detail__section-head">
+            <h2 id="ingredients-heading">Ingredients</h2>
+            {recipe.servings ? (
+              <ServingsStepper
+                baseServings={baseServings}
+                servings={servings}
+                onChange={setServings}
+              />
+            ) : null}
+          </div>
           {recipe.ingredients.length ? (
             <ul className="ingredient-list">
-              {recipe.ingredients.map((ingredient) => (
+              {scaled.map((ingredient) => (
                 <li className="ingredient-row" key={ingredient.id}>
                   <span className="ingredient-row__qty">{quantityLabel(ingredient)}</span>
                   <span className="ingredient-row__name">

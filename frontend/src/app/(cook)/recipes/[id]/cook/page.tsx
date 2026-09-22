@@ -1,18 +1,15 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type TouchEvent } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type TouchEvent } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
-import { fetchRecipe, type Ingredient, type Recipe, type Step } from "@/lib/api";
+import { fetchRecipe, type Recipe, type Step } from "@/lib/api";
+import { scaledIngredients, quantityLabel } from "@/lib/scaling";
+import { ingredientsForStep } from "@/lib/step-ingredients";
+import { detectStepDuration, formatTimerLabel } from "@/lib/detect-timer";
+import { ServingsStepper } from "@/components/servings-stepper";
 
 const TIMER_PRESETS_MIN = [5, 10, 15, 30];
-
-function quantityLabel(ingredient: Ingredient): string {
-  const parts = [ingredient.quantity, ingredient.unit].filter(
-    (value): value is string | number => value != null && value !== "",
-  );
-  return parts.join(" ") || "—";
-}
 
 function formatCountdown(totalSeconds: number): string {
   const minutes = Math.floor(totalSeconds / 60);
@@ -67,12 +64,14 @@ export default function CookPage() {
   const [stepIndex, setStepIndex] = useState(0);
   const [ingredientsOpen, setIngredientsOpen] = useState(false);
   const [checked, setChecked] = useState<ReadonlySet<number>>(new Set());
+  const [servings, setServings] = useState(1);
 
   const [timer, setTimer] = useState<StepTimer | null>(null);
   const endAtRef = useRef<number | null>(null);
   const tickRef = useRef<number | null>(null);
   const touchStartX = useRef<number | null>(null);
   const touchStartY = useRef<number | null>(null);
+  const stepRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -85,6 +84,7 @@ export default function CookPage() {
         const data = await fetchRecipe(Number(params.id));
         if (!cancelled) {
           setRecipe(data);
+          setServings(data.servings ?? 1);
         }
       } catch {
         if (!cancelled) {
@@ -187,6 +187,38 @@ export default function CookPage() {
     [timer],
   );
 
+  const fitStep = useCallback(() => {
+    const step = stepRef.current;
+    if (!step) return;
+    step.style.removeProperty("--cook-step-scale");
+    const doc = document.documentElement;
+    const overhang = doc.scrollHeight - doc.clientHeight;
+    if (overhang <= 1) return;
+    const scale = Math.max(0.5, Math.min(1, (step.offsetHeight - overhang) / step.offsetHeight));
+    step.style.setProperty("--cook-step-scale", String(scale));
+  }, []);
+
+  useLayoutEffect(() => {
+    fitStep();
+  }, [fitStep, stepIndex, servings]);
+
+  useEffect(() => {
+    const onResize = () => fitStep();
+    window.addEventListener("resize", onResize);
+    let fontsReady: Promise<unknown> | undefined;
+    try {
+      fontsReady = document.fonts.ready.then(onResize);
+    } catch {
+      /* no op */
+    }
+    return () => {
+      window.removeEventListener("resize", onResize);
+      if (fontsReady) {
+        fontsReady.catch(() => undefined);
+      }
+    };
+  }, [fitStep]);
+
   if (isLoading) {
     return (
       <div className="cook">
@@ -213,6 +245,10 @@ export default function CookPage() {
   const currentStep: Step | undefined = steps[stepIndex];
   const totalSteps = steps.length;
   const lastStep = stepIndex >= totalSteps - 1;
+  const baseServings = recipe.servings != null && recipe.servings > 0 ? recipe.servings : 1;
+  const scaled = scaledIngredients(recipe.ingredients, servings, baseServings);
+  const stepIngredients = currentStep ? ingredientsForStep(currentStep.instruction, scaled) : [];
+  const autoTimerSeconds = currentStep ? detectStepDuration(currentStep.instruction) : null;
 
   const toggleChecked = (id: number) => {
     setChecked((previous) => {
@@ -291,6 +327,16 @@ export default function CookPage() {
         </button>
       </header>
 
+      {recipe.servings ? (
+        <div className="cook__scale">
+          <ServingsStepper
+            baseServings={baseServings}
+            servings={servings}
+            onChange={setServings}
+          />
+        </div>
+      ) : null}
+
       <main className="cook__stage">
         {totalSteps === 0 ? (
           <div className="cook__empty">
@@ -310,28 +356,73 @@ export default function CookPage() {
               className="cook__step"
               aria-live="polite"
               aria-labelledby="cook-step-text"
+              ref={stepRef}
               key={currentStep.id}
             >
               <p id="cook-step-text" className="cook__step-text">
                 {currentStep.instruction}
               </p>
+
+              {stepIngredients.length > 0 ? (
+                <div className="cook__step-ingredients" aria-label="Ingredients for this step">
+                  <p className="cook__step-ingredients-title">You&apos;ll need</p>
+                  <ul className="cook__step-ingredients-list">
+                    {stepIngredients.map((ingredient) => (
+                      <li key={ingredient.id}>
+                        <span className="cook__step-ingredients-qty">{quantityLabel(ingredient)}</span>
+                        <span className="cook__step-ingredients-name">
+                          {ingredient.name}
+                          {ingredient.notes ? (
+                            <em className="cook__step-ingredients-notes"> — {ingredient.notes}</em>
+                          ) : null}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              ) : null}
             </section>
 
             <div className="cook__timer">
               {timer === null ? (
                 <>
                   <span className="cook__timer-label">Timer</span>
-                  <div className="cook__presets">
-                    {TIMER_PRESETS_MIN.map((minutes) => (
-                      <button
-                        className="cook__preset"
-                        type="button"
-                        key={minutes}
-                        onClick={() => startTimer(minutes * 60)}
+                  {autoTimerSeconds !== null ? (
+                    <button
+                      className="cook__auto-timer"
+                      type="button"
+                      aria-label={`Start a ${formatTimerLabel(autoTimerSeconds)} timer`}
+                      onClick={() => startTimer(autoTimerSeconds)}
+                    >
+                      <svg
+                        className="cook__auto-timer-icon"
+                        viewBox="0 0 16 16"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="1.6"
+                        aria-hidden="true"
                       >
-                        {minutes}m
-                      </button>
-                    ))}
+                        <circle cx="8" cy="8" r="5.5" />
+                        <path d="M8 4.8V8l2.2 1.3" />
+                        <path d="M6.4 1.6h3.2" />
+                        <path d="M8 1.6v1.8" />
+                      </svg>
+                      {formatTimerLabel(autoTimerSeconds)} timer
+                    </button>
+                  ) : null}
+                  <div className="cook__presets">
+                    {TIMER_PRESETS_MIN.filter((minutes) => minutes * 60 !== autoTimerSeconds).map(
+                      (minutes) => (
+                        <button
+                          className="cook__preset"
+                          type="button"
+                          key={minutes}
+                          onClick={() => startTimer(minutes * 60)}
+                        >
+                          {minutes}m
+                        </button>
+                      ),
+                    )}
                   </div>
                   <button className="cook__nudge" type="button" onClick={() => startTimer(60)}>
                     +1 min
@@ -411,7 +502,7 @@ export default function CookPage() {
             </button>
           </div>
           <ul className="cook__checklist-list">
-            {recipe.ingredients.map((ingredient) => {
+            {scaled.map((ingredient) => {
               const isChecked = checked.has(ingredient.id);
               return (
                 <li key={ingredient.id}>
