@@ -2,14 +2,10 @@ name: CI
 
 on:
   pull_request:
-    branches:
-      - develop
-      - main
-
+    branches: [develop, main]
   push:
-    branches:
-      - develop
-      - main
+    branches: [develop, main]
+    tags: ['v*']
 
 permissions:
   contents: read
@@ -126,36 +122,62 @@ jobs:
   # ============================================================
 
   docker:
-    name: Docker - build
+    name: Docker - build & publish
     runs-on: ubuntu-latest
+    needs: [backend, frontend]
 
-    needs:
-      - backend
-      - frontend
+    permissions:
+      contents: read
+      packages: write
+
+    strategy:
+      matrix:
+        component: [backend, frontend]
+
+    env:
+      IMAGE: ghcr.io/verbruggend/skillet-${{ matrix.component }}
+      PUBLISH: ${{ github.event_name == 'push' && (github.ref == 'refs/heads/develop' || startsWith(github.ref, 'refs/tags/v')) }}
+      IS_TAG: ${{ startsWith(github.ref, 'refs/tags/v') }}
 
     steps:
-      - name: Checkout
-        uses: actions/checkout@v6
+      - uses: actions/checkout@v6
+      - uses: docker/setup-buildx-action@v3
 
-      - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v3
+      - name: Log in to GHCR
+        if: env.PUBLISH == 'true'
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Build backend image
+      - name: Docker metadata
+        id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ${{ env.IMAGE }}
+          tags: |
+            type=sha
+            type=raw,value=develop,enable=${{ github.ref == 'refs/heads/develop' }}
+
+      # develop pushes and PRs: build (and push on develop)
+      - name: Build${{ env.PUBLISH == 'true' && ' & push' || '' }}
+        if: env.IS_TAG != 'true'
         uses: docker/build-push-action@v6
         with:
-          context: ./backend
-          file: ./backend/Dockerfile
-          push: false
-          tags: skillet-backend:ci
-          cache-from: type=gha,scope=backend
-          cache-to: type=gha,mode=max,scope=backend
+          context: ./${{ matrix.component }}
+          file: ./${{ matrix.component }}/Dockerfile
+          push: ${{ env.PUBLISH == 'true' }}
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha,scope=${{ matrix.component }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.component }}
 
-      - name: Build frontend image
-        uses: docker/build-push-action@v6
-        with:
-          context: ./frontend
-          file: ./frontend/Dockerfile
-          push: false
-          tags: skillet-frontend:ci
-          cache-from: type=gha,scope=frontend
-          cache-to: type=gha,mode=max,scope=frontend
+      # release tags: promote the already-tested image instead of rebuilding
+      - name: Promote tested image to release tag
+        if: env.IS_TAG == 'true'
+        run: |
+          VERSION="${GITHUB_REF_NAME#v}"
+          docker buildx imagetools create \
+            -t "$IMAGE:$VERSION" \
+            "$IMAGE:sha-${GITHUB_SHA::7}"
